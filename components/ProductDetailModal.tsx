@@ -153,13 +153,13 @@ export default function ProductDetailModal({
         <div className="mb-4 grid grid-cols-3 gap-2 text-xs">
           <div className="rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800">
             <div className="text-[10px] uppercase text-zinc-500">PrestaShop</div>
-            <div className="text-base font-bold text-indigo-600 dark:text-indigo-400">
+            <div className="text-base font-bold text-[#0095D9] dark:text-sky-400">
               {formatEur(product.price)}
             </div>
           </div>
           <div className="rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800">
             <div className="text-[10px] uppercase text-zinc-500">MediaMarkt</div>
-            <div className="text-base font-bold text-rose-600 dark:text-rose-400">
+            <div className="text-base font-bold text-[#B31C63] dark:text-pink-400">
               {item.mediamarktPrice !== null
                 ? formatEur(item.mediamarktPrice)
                 : "—"}
@@ -217,7 +217,7 @@ export default function ProductDetailModal({
                   type="monotone"
                   dataKey="prestashop"
                   name="PrestaShop"
-                  stroke="#4f46e5"
+                  stroke="#0095D9"
                   strokeWidth={2}
                   dot={{ r: 3 }}
                   activeDot={{ r: 5 }}
@@ -226,7 +226,7 @@ export default function ProductDetailModal({
                   type="monotone"
                   dataKey="mediamarkt"
                   name="MediaMarkt"
-                  stroke="#e11d48"
+                  stroke="#B31C63"
                   strokeWidth={2}
                   dot={{ r: 3 }}
                   activeDot={{ r: 5 }}

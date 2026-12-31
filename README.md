@@ -26,6 +26,16 @@ El botó *Exportar* del llistat de productes de PrestaShop no inclou `EAN13` ni 
 ```sql
 SELECT
   p.id_product AS `Product ID`,
+  IF(
+    i.id_image IS NOT NULL,
+    CONCAT(
+      'https://botiga.zblleida.com/img/p/',
+      REGEXP_REPLACE(CAST(i.id_image AS CHAR), '(.)', '$1/'),
+      i.id_image,
+      '-small_default.jpg'
+    ),
+    ''
+  ) AS `Imatge`,
   pl.name AS `Nom`,
   p.reference AS `Referència`,
   p.ean13 AS `EAN13`,
@@ -35,6 +45,8 @@ SELECT
   ROUND(p.price * 1.21, 2) AS `Preu (IVA incl.)`,
   COALESCE(sa.quantity, 0) AS `Quantitat`
 FROM zo2jw_product p
+LEFT JOIN zo2jw_image i
+  ON i.id_product = p.id_product AND i.cover = 1
 LEFT JOIN zo2jw_product_lang pl
   ON pl.id_product = p.id_product AND pl.id_lang = 1
 LEFT JOIN zo2jw_category_lang cl

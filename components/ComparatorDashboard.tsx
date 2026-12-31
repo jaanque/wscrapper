@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { Lottie } from "lottie-react";
+import uploadAnimation from "@/public/upload-lottie.json";
 import { exportComparisonCsv, parseProductsFile } from "@/lib/csv";
 import type {
   ComparisonItem,
@@ -10,6 +13,7 @@ import type {
   PriceStatus,
 } from "@/lib/types";
 import ProductDetailModal from "./ProductDetailModal";
+import ComparatorSkeleton from "./ComparatorSkeleton";
 
 const HISTORY_STORAGE_KEY = "prestashop_mm_history_v1";
 
@@ -34,6 +38,7 @@ function triggerDownload(content: string, filename: string, mime: string) {
 
 export default function ComparatorDashboard() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dropzoneRef = useRef<HTMLElement | null>(null);
   const [products, setProducts] = useState<PrestaShopProduct[]>([]);
   const [sourceLabel, setSourceLabel] = useState<string>("");
   const [loading, setLoading] = useState(false);
@@ -58,6 +63,31 @@ export default function ComparatorDashboard() {
       // Ignore storage read errors
     }
   }, []);
+
+  // GSAP entrance animation for the file dropzone
+  useEffect(() => {
+    if (!dropzoneRef.current) return;
+    const ctx = gsap.context(() => {
+      gsap.from(dropzoneRef.current, {
+        opacity: 0,
+        y: -10,
+        duration: 0.45,
+        ease: "power2.out",
+        clearProps: "transform",
+      });
+    });
+    return () => ctx.revert();
+  }, []);
+
+  // GSAP spring feedback when dragging a file over the dropzone
+  useEffect(() => {
+    if (!dropzoneRef.current) return;
+    gsap.to(dropzoneRef.current, {
+      scale: isDragging ? 1.012 : 1,
+      duration: 0.22,
+      ease: isDragging ? "back.out(2)" : "power2.out",
+    });
+  }, [isDragging]);
 
   const saveSnapshot = (data: ComparisonResponse, label: string) => {
     const snap: HistorySnapshot = {
@@ -223,13 +253,13 @@ export default function ComparatorDashboard() {
       case "cheaper":
         return (
           <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-            Més barat
+            Més barat que MM
           </span>
         );
       case "more_expensive":
         return (
           <span className="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
-            Més car
+            Més car que MM
           </span>
         );
       case "equal":
@@ -251,13 +281,21 @@ export default function ComparatorDashboard() {
     <div className="w-full px-4 py-5 sm:px-6 lg:px-8">
       {/* Compact Header */}
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-3 dark:border-zinc-800">
-        <h1 className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-          PrestaShop vs MediaMarkt
-        </h1>
+        <div className="flex items-center gap-3">
+          <img
+            src="/logo-zb.jpg"
+            alt="Zona Blava Informàtica"
+            className="h-9 w-auto rounded bg-white object-contain px-1"
+          />
+          <h1 className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+            Zona Blava Informàtica
+          </h1>
+        </div>
       </header>
 
       {/* Upload Zone (click or drag & drop) */}
       <section
+        ref={dropzoneRef}
         role="button"
         tabIndex={0}
         onClick={() => fileInputRef.current?.click()}
@@ -280,8 +318,8 @@ export default function ComparatorDashboard() {
         }}
         className={`mb-5 flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed px-5 py-4 transition ${
           isDragging
-            ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30"
-            : "border-zinc-300 hover:border-indigo-400 dark:border-zinc-600 dark:hover:border-indigo-500"
+            ? "border-[#0095D9] bg-sky-50/70 dark:bg-sky-950/30"
+            : "border-zinc-300 hover:border-[#0095D9] dark:border-zinc-600 dark:hover:border-[#0095D9]"
         }`}
       >
         <div className="flex flex-wrap items-center gap-3">
@@ -296,6 +334,9 @@ export default function ComparatorDashboard() {
               e.target.value = "";
             }}
           />
+          <div className={`h-8 w-8 shrink-0 transition-transform ${isDragging ? "scale-125" : ""}`}>
+            <Lottie src={uploadAnimation} className="h-8 w-8" loop={isDragging} autoplay={isDragging} />
+          </div>
           <span className="text-xs font-medium text-zinc-800 dark:text-zinc-100">
             {isDragging
               ? "Deixa anar el fitxer aquí"
@@ -315,16 +356,27 @@ export default function ComparatorDashboard() {
               disabled={loading}
               onClick={(e) => {
                 e.stopPropagation();
-                void runPageComparison(
-                  products,
-                  currentPage,
-                  pageSize,
-                  sourceLabel || "Recàrrega"
-                );
+                if (hasSearch && globalMatches.length > 0) {
+                  void runComparison(
+                    globalMatches.map((m) => m.product),
+                    `Cerca: ${searchQuery.trim()}`
+                  );
+                } else {
+                  void runPageComparison(
+                    products,
+                    currentPage,
+                    pageSize,
+                    sourceLabel || "Recàrrega"
+                  );
+                }
               }}
               className="rounded-lg bg-zinc-900 px-3 py-1.5 font-medium text-white transition hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
             >
-              {loading ? "Cercant..." : "Recarregar"}
+              {loading
+                ? "Cercant..."
+                : hasSearch
+                  ? `Comparar trobats (${globalMatches.length})`
+                  : "Recarregar"}
             </button>
           )}
         </div>
@@ -336,8 +388,11 @@ export default function ComparatorDashboard() {
         </div>
       )}
 
+      {/* Loading Skeleton */}
+      {loading && <ComparatorSkeleton rows={10} />}
+
       {/* Results */}
-      {result && (
+      {!loading && result && (
         <div className="space-y-4">
           {/* KPI Strip (no cards) */}
           <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 border-b border-zinc-200 pb-4 dark:border-zinc-800">
@@ -345,7 +400,7 @@ export default function ComparatorDashboard() {
               <span className="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                 Trobats
               </span>
-              <p className="text-xl font-bold text-indigo-600 dark:text-indigo-400">
+              <p className="text-xl font-bold text-[#0095D9] dark:text-sky-400">
                 {result.summary.compared}{" "}
                 <span className="text-xs font-normal text-zinc-500">
                   / {result.summary.total}
@@ -364,7 +419,7 @@ export default function ComparatorDashboard() {
 
             <div>
               <span className="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                Més barats
+                Més barats que MM
               </span>
               <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
                 {result.summary.cheaper}
@@ -373,21 +428,10 @@ export default function ComparatorDashboard() {
 
             <div>
               <span className="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                Més cars
+                Més cars que MM
               </span>
               <p className="text-xl font-bold text-rose-600 dark:text-rose-400">
                 {result.summary.moreExpensive}
-              </p>
-            </div>
-
-            <div>
-              <span className="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                Dif. mitjana
-              </span>
-              <p className="text-xl font-bold text-zinc-900 dark:text-zinc-50">
-                {result.summary.avgDifferencePct !== null
-                  ? `${result.summary.avgDifferencePct > 0 ? "+" : ""}${result.summary.avgDifferencePct.toFixed(1)}%`
-                  : "—"}
               </p>
             </div>
           </div>
@@ -413,18 +457,18 @@ export default function ComparatorDashboard() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cercar per nom, preu, ref, EAN, categoria..."
-                className="min-w-[200px] flex-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="min-w-[200px] flex-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#0095D9] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
               <select
                 value={statusFilter}
                 onChange={(e) =>
                   setStatusFilter(e.target.value as "all" | PriceStatus)
                 }
-                className="rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-800 outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-800 outline-none focus:border-[#0095D9] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               >
                 <option value="all">Tots ({result.summary.total})</option>
-                <option value="more_expensive">Més cars ({result.summary.moreExpensive})</option>
-                <option value="cheaper">Més barats ({result.summary.cheaper})</option>
+                <option value="more_expensive">Més cars que MM ({result.summary.moreExpensive})</option>
+                <option value="cheaper">Més barats que MM ({result.summary.cheaper})</option>
                 <option value="equal">Mateix preu ({result.summary.equal})</option>
                 <option value="not_found">No trobats ({result.summary.notFound})</option>
               </select>
@@ -446,51 +490,55 @@ export default function ComparatorDashboard() {
                     <th className="px-3 py-2">Font</th>
                   </tr>
                 </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                     {filteredItems.map((item) => (
                       <tr
                         key={`${item.product.id}-${item.product.ean13 ?? ""}`}
                         onClick={() => setSelectedItem(item)}
-                        className="cursor-pointer transition hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40"
+                        className="cursor-pointer transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
                       >
-                        <td className="px-3 py-2 font-medium text-zinc-900 dark:text-zinc-100">
-                          <div className="flex items-center gap-2">
-                            {item.product.image && (
+                        <td className="px-4 py-3.5 font-medium text-zinc-900 dark:text-zinc-100">
+                          <div className="flex items-center gap-3.5">
+                            {item.product.image ? (
                               <img
                                 src={item.product.image}
                                 alt={item.product.name}
-                                className="h-8 w-8 shrink-0 rounded border border-zinc-200 bg-white object-contain p-0.5 dark:border-zinc-700"
+                                className="h-11 w-11 shrink-0 rounded-lg bg-white object-contain p-0.5 ring-1 ring-zinc-200 dark:ring-zinc-700"
                               />
+                            ) : (
+                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-[10px] text-zinc-400 dark:bg-zinc-800">
+                                —
+                              </div>
                             )}
-                            <div>
+                            <div className="min-w-0">
                               <div
-                                className="max-w-xs truncate sm:max-w-lg lg:max-w-2xl"
+                                className="max-w-xs truncate text-[13px] font-semibold sm:max-w-lg lg:max-w-2xl"
                                 title={item.product.name}
                               >
                                 {item.product.name}
                               </div>
-                              <div className="flex items-center gap-1.5 text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
+                              <div className="mt-0.5 flex items-center gap-2 text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
                                 {item.product.category && <span>{item.product.category}</span>}
                                 {item.product.stock !== undefined && (
-                                  <span>· Stock: {item.product.stock}</span>
+                                  <span>· Estoc: {item.product.stock}</span>
                                 )}
                               </div>
                             </div>
                           </div>
                         </td>
-                        <td className="px-3 py-2 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <td className="px-4 py-3.5 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
                           <div>{item.product.ean13 || "—"}</div>
-                          <div>{item.product.reference || ""}</div>
+                          <div className="mt-0.5 opacity-75">{item.product.reference || ""}</div>
                         </td>
-                        <td className="px-3 py-2 text-right font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
                           <div>{formatEur(item.product.price)}</div>
                           {item.product.priceExclTax !== undefined && (
-                            <div className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400">
+                            <div className="mt-0.5 text-[10px] font-normal text-zinc-500 dark:text-zinc-400">
                               {formatEur(item.product.priceExclTax)} sense IVA
                             </div>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-right font-semibold text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
                           {item.mediamarktPrice !== null ? (
                             formatEur(item.mediamarktPrice)
                           ) : (
@@ -499,7 +547,7 @@ export default function ComparatorDashboard() {
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-right whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-right tabular-nums whitespace-nowrap">
                           {item.differenceEur !== null &&
                           item.differencePct !== null ? (
                             <span

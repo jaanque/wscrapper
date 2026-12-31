@@ -77,7 +77,9 @@ async function lookupWithPlaywright(
 
   try {
     await page.goto(searchUrl, { waitUntil: "domcontentloaded", timeout: 15000 });
-    await page.waitForTimeout(1200);
+    await page.waitForSelector('[data-test*="cofr-price"], a[href*="/product/"]', {
+      timeout: 3500,
+    }).catch(() => {});
 
     const extracted = await page.evaluate(() => {
       const text = document.body?.innerText || "";
@@ -85,7 +87,32 @@ async function lookupWithPlaywright(
         return { blocked: true, price: null, name: null, href: null };
       }
 
-      // 1) Try JSON-LD Offer/Product
+      if (/No hemos encontrado ningún resultado/i.test(text)) {
+        return { blocked: false, price: null, name: null, href: null };
+      }
+
+      // 1) Real MediaMarkt ES search result selector: [data-test*="cofr-price"]
+      const priceEl = document.querySelector('[data-test*="cofr-price"]');
+      const linkEl = document.querySelector('a[href*="/product/"]') as HTMLAnchorElement | null;
+      if (priceEl) {
+        const rawText = (priceEl.textContent || "").replace(/\u00A0/g, " ");
+        // Match all EUR prices inside the block; the last one is the actual selling price (ignores strike-through price)
+        const matches = rawText.match(/\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?\s*€/g);
+        if (matches && matches.length > 0) {
+          const lastPrice = matches[matches.length - 1];
+          const titleEl = Array.from(document.querySelectorAll('a[href*="/product/"]')).find(
+            (a) => (a as HTMLElement).innerText.trim().length > 5
+          ) as HTMLElement | undefined;
+          return {
+            blocked: false,
+            price: lastPrice,
+            name: titleEl?.innerText?.trim() || null,
+            href: linkEl?.href || null,
+          };
+        }
+      }
+
+      // 2) Fallback: JSON-LD Offer/Product
       const scripts = Array.from(
         document.querySelectorAll('script[type="application/ld+json"]')
       );
@@ -107,35 +134,6 @@ async function lookupWithPlaywright(
           }
         } catch {
           // ignore invalid JSON-LD
-        }
-      }
-
-      // 2) Try first product card DOM selectors used by MediaMarkt
-      const card = document.querySelector(
-        '[data-test="mms-product-card"], [data-test="mms-search-srp-productlist"] article, [data-test="product-card"]'
-      );
-      if (card) {
-        const priceEl = card.querySelector(
-          '[data-test="branded-price-whole-value"], [data-test="product-price"], span[class*="price"]'
-        );
-        const decimalEl = card.querySelector('[data-test="branded-price-decimal-value"]');
-        const titleEl = card.querySelector(
-          '[data-test="product-title"], a[data-test="mms-router-link-product-list-item-link"], h2, h3'
-        );
-        const linkEl = card.querySelector('a[href*="/product/"]') as HTMLAnchorElement | null;
-
-        let priceText = priceEl?.textContent?.trim() || "";
-        if (priceText && decimalEl?.textContent?.trim()) {
-          priceText = `${priceText.replace(/[.,]/g, "")},${decimalEl.textContent.trim().replace(/\D/g, "")}`;
-        }
-
-        if (priceText) {
-          return {
-            blocked: false,
-            price: priceText,
-            name: titleEl?.textContent?.trim() || null,
-            href: linkEl?.href || null,
-          };
         }
       }
 
