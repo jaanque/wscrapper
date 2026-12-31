@@ -12,8 +12,6 @@ npm run dev
 
 Obre `http://localhost:3000`.
 
-> Execució estrictament local (Playwright + Chromium no són compatibles amb Vercel serverless).
-
 ## Exportació CSV des de PrestaShop
 
 **Paràmetres avançats → Base de dades → Gestor SQL** (`zo2jw_`):
@@ -63,6 +61,7 @@ ORDER BY p.id_product ASC;
 No desis el `.csv` amb Excel abans de pujar-lo (trunca l'`EAN13` en notació científica).
 
 ## Notes
+
 - El cercador filtra sobre tot el CSV; prem `Enter` o **Comparar (X)** per consultar MediaMarkt i PcComponentes.
 - PcComponentes pot retornar `403` (Cloudflare) després de diverses peticions seguides; es mostra com `No trobat`.
 - Clic a qualsevol fila per veure els detalls i l'historial de preu (`localStorage`).
