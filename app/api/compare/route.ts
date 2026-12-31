@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { chromium, type Browser, type Page } from "playwright";
 import type {
   ComparisonItem,
   ComparisonResponse,
@@ -7,9 +8,30 @@ import type {
   PriceStatus,
 } from "@/lib/types";
 
+export const maxDuration = 60;
+
 function buildMediaMarktSearchUrl(product: PrestaShopProduct): string {
   const query = product.ean13 || product.name;
   return `https://www.mediamarkt.es/es/search.html?query=${encodeURIComponent(query)}`;
+}
+
+function parseEurPrice(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/[€\s\u00A0.–,-]+$/g, "").replace(/[€\s\u00A0]/g, "");
+  if (!cleaned) return null;
+  let normalized = cleaned;
+  const hasComma = cleaned.includes(",");
+  const hasDot = cleaned.includes(".");
+  if (hasComma && hasDot) {
+    normalized =
+      cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")
+        ? cleaned.replace(/\./g, "").replace(",", ".")
+        : cleaned.replace(/,/g, "");
+  } else if (hasComma) {
+    normalized = cleaned.replace(",", ".");
+  }
+  const num = Number(normalized);
+  return Number.isFinite(num) && num > 0 ? Number(num.toFixed(2)) : null;
 }
 
 function computeStatus(
@@ -36,15 +58,16 @@ function computeStatus(
   };
 }
 
-async function tryLiveLookup(product: PrestaShopProduct): Promise<ComparisonItem> {
-  const url = buildMediaMarktSearchUrl(product);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5000);
+async function lookupWithPlaywright(
+  page: Page,
+  product: PrestaShopProduct
+): Promise<ComparisonItem> {
+  const searchUrl = buildMediaMarktSearchUrl(product);
 
   const notFound = (note: string): ComparisonItem => ({
     product,
     mediamarktPrice: null,
-    mediamarktUrl: url,
+    mediamarktUrl: searchUrl,
     differenceEur: null,
     differencePct: null,
     status: "not_found",
@@ -53,71 +76,109 @@ async function tryLiveLookup(product: PrestaShopProduct): Promise<ComparisonItem
   });
 
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "es-ES,es;q=0.9",
-      },
-      cache: "no-store",
+    await page.goto(searchUrl, { waitUntil: "domcontentloaded", timeout: 15000 });
+    await page.waitForTimeout(1200);
+
+    const extracted = await page.evaluate(() => {
+      const text = document.body?.innerText || "";
+      if (/captcha|verify you are human|access denied/i.test(text) && text.length < 3000) {
+        return { blocked: true, price: null, name: null, href: null };
+      }
+
+      // 1) Try JSON-LD Offer/Product
+      const scripts = Array.from(
+        document.querySelectorAll('script[type="application/ld+json"]')
+      );
+      for (const s of scripts) {
+        try {
+          const data = JSON.parse(s.textContent || "");
+          const list = Array.isArray(data) ? data : [data];
+          for (const entry of list) {
+            const offer = entry?.offers;
+            const rawPrice = offer?.price ?? (Array.isArray(offer) ? offer[0]?.price : null);
+            if (rawPrice !== null && rawPrice !== undefined) {
+              return {
+                blocked: false,
+                price: String(rawPrice),
+                name: typeof entry?.name === "string" ? entry.name : null,
+                href: typeof entry?.url === "string" ? entry.url : null,
+              };
+            }
+          }
+        } catch {
+          // ignore invalid JSON-LD
+        }
+      }
+
+      // 2) Try first product card DOM selectors used by MediaMarkt
+      const card = document.querySelector(
+        '[data-test="mms-product-card"], [data-test="mms-search-srp-productlist"] article, [data-test="product-card"]'
+      );
+      if (card) {
+        const priceEl = card.querySelector(
+          '[data-test="branded-price-whole-value"], [data-test="product-price"], span[class*="price"]'
+        );
+        const decimalEl = card.querySelector('[data-test="branded-price-decimal-value"]');
+        const titleEl = card.querySelector(
+          '[data-test="product-title"], a[data-test="mms-router-link-product-list-item-link"], h2, h3'
+        );
+        const linkEl = card.querySelector('a[href*="/product/"]') as HTMLAnchorElement | null;
+
+        let priceText = priceEl?.textContent?.trim() || "";
+        if (priceText && decimalEl?.textContent?.trim()) {
+          priceText = `${priceText.replace(/[.,]/g, "")},${decimalEl.textContent.trim().replace(/\D/g, "")}`;
+        }
+
+        if (priceText) {
+          return {
+            blocked: false,
+            price: priceText,
+            name: titleEl?.textContent?.trim() || null,
+            href: linkEl?.href || null,
+          };
+        }
+      }
+
+      return { blocked: false, price: null, name: null, href: null };
     });
 
-    if (res.status === 403 || res.status === 429 || res.status === 503) {
-      return notFound(`MediaMarkt ha retornat HTTP ${res.status} (protecció antibot activa)`);
-    }
-
-    if (!res.ok) {
-      return notFound(`Error HTTP ${res.status} en consultar MediaMarkt`);
-    }
-
-    const html = await res.text();
-    if (
-      /captcha|cf-challenge|datadome|access denied|robot/i.test(html) &&
-      html.length < 25000
-    ) {
+    if (extracted.blocked) {
       return notFound("MediaMarkt ha mostrat una verificació antibot (CAPTCHA)");
     }
 
-    // Attempt to extract JSON-LD Offer price from the HTML
-    const priceMatch = html.match(/"price"\s*:\s*"?(\d+(?:\.\d{1,2})?)"?/);
-    if (priceMatch) {
-      const parsedPrice = Number(priceMatch[1]);
-      if (Number.isFinite(parsedPrice) && parsedPrice > 0) {
-        const { status, differenceEur, differencePct } = computeStatus(
-          product.price,
-          parsedPrice
-        );
-        return {
-          product,
-          mediamarktName: product.name,
-          mediamarktPrice: parsedPrice,
-          mediamarktUrl: url,
-          mediamarktInStock: true,
-          differenceEur,
-          differencePct,
-          status,
-          source: "live",
-        };
-      }
+    const parsedPrice = parseEurPrice(extracted.price);
+    if (parsedPrice !== null) {
+      const { status, differenceEur, differencePct } = computeStatus(
+        product.price,
+        parsedPrice
+      );
+      return {
+        product,
+        mediamarktName: extracted.name || product.name,
+        mediamarktPrice: parsedPrice,
+        mediamarktUrl: extracted.href || searchUrl,
+        mediamarktInStock: true,
+        differenceEur,
+        differencePct,
+        status,
+        source: "live",
+      };
     }
 
-    return notFound("No s'ha trobat cap preu a l'HTML de MediaMarkt");
+    return notFound("No s'ha trobat cap preu a MediaMarkt");
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Error de xarxa en consultar MediaMarkt";
     return notFound(
-      message.includes("abort")
+      message.includes("Timeout")
         ? "Temps d'espera esgotat en consultar MediaMarkt"
-        : `Connexió no disponible (${message})`
+        : `Error Playwright: ${message.slice(0, 120)}`
     );
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
 export async function POST(request: NextRequest) {
+  let browser: Browser | null = null;
   try {
     const body = await request.json();
     const products: PrestaShopProduct[] = Array.isArray(body?.products)
@@ -131,12 +192,46 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Cap batch size per request to avoid timeouts
+    // Cap batch size per request to avoid timeouts with headless browser
     const batch = products.slice(0, 250);
+
+    try {
+      browser = await chromium.launch({ headless: true });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      return NextResponse.json(
+        {
+          error:
+            "No s'ha pogut iniciar Chromium. Executa 'npx playwright install chromium' al terminal." +
+            (msg ? ` (${msg.slice(0, 120)})` : ""),
+        },
+        { status: 500 }
+      );
+    }
+
+    const context = await browser.newContext({
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      locale: "es-ES",
+    });
+    const page = await context.newPage();
+
+    // Block heavy resources to speed up lookups
+    await page.route("**/*", (route) => {
+      const type = route.request().resourceType();
+      if (type === "image" || type === "font" || type === "media") {
+        void route.abort();
+      } else {
+        void route.continue();
+      }
+    });
+
     const items: ComparisonItem[] = [];
     for (const product of batch) {
-      items.push(await tryLiveLookup(product));
+      items.push(await lookupWithPlaywright(page, product));
     }
+
+    await context.close();
 
     const comparedItems = items.filter((i) => i.mediamarktPrice !== null);
     const avgDiffPct =
@@ -171,8 +266,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(payload);
   } catch {
     return NextResponse.json(
-      { error: "Error procesando la solicitud de comparación." },
+      { error: "Error processant la sol·licitud de comparació." },
       { status: 500 }
     );
+  } finally {
+    if (browser) {
+      await browser.close().catch(() => {});
+    }
   }
 }
