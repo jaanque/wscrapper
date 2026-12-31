@@ -483,6 +483,53 @@ export default function ComparatorDashboard() {
               </span>
             </div>
 
+            {/* Pagination bar (top) */}
+            {products.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-3 py-2.5 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+                <div className="flex items-center gap-2">
+                  <span>Per pàgina:</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => void handlePageSizeChange(Number(e.target.value))}
+                    disabled={loading}
+                    className="rounded-md border border-zinc-300 bg-zinc-50 px-2 py-1 text-xs text-zinc-800 outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                  >
+                    <option value={10}>10</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                    <option value={100}>100</option>
+                  </select>
+                  <span>
+                    {(currentPage - 1) * pageSize + 1}–
+                    {Math.min(currentPage * pageSize, products.length)} de{" "}
+                    <strong>{products.length}</strong> productes
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1 || loading}
+                    onClick={() => void handlePageChange(currentPage - 1)}
+                    className="rounded-md border border-zinc-300 bg-white px-2.5 py-1 font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                  >
+                    ← Anterior
+                  </button>
+                  <span className="px-2">
+                    Pàg. <strong>{currentPage}</strong> / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages || loading}
+                    onClick={() => void handlePageChange(currentPage + 1)}
+                    className="rounded-md border border-zinc-300 bg-white px-2.5 py-1 font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                  >
+                    Següent →
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
@@ -612,52 +659,52 @@ export default function ComparatorDashboard() {
                 </table>
               </div>
 
-              {/* Pagination bar */}
-              {products.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 px-3 py-2.5 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
-                  <div className="flex items-center gap-2">
-                    <span>Per pàgina:</span>
-                    <select
-                      value={pageSize}
-                      onChange={(e) => void handlePageSizeChange(Number(e.target.value))}
-                      disabled={loading}
-                      className="rounded-md border border-zinc-300 bg-zinc-50 px-2 py-1 text-xs text-zinc-800 outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-                    >
-                      <option value={10}>10</option>
-                      <option value={25}>25</option>
-                      <option value={50}>50</option>
-                      <option value={100}>100</option>
-                    </select>
-                    <span>
-                      {(currentPage - 1) * pageSize + 1}–
-                      {Math.min(currentPage * pageSize, products.length)} de{" "}
-                      <strong>{products.length}</strong> productes
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={currentPage <= 1 || loading}
-                      onClick={() => void handlePageChange(currentPage - 1)}
-                      className="rounded-md border border-zinc-300 bg-white px-2.5 py-1 font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-                    >
-                      ← Anterior
-                    </button>
-                    <span className="px-2">
-                      Pàg. <strong>{currentPage}</strong> / {totalPages}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={currentPage >= totalPages || loading}
-                      onClick={() => void handlePageChange(currentPage + 1)}
-                      className="rounded-md border border-zinc-300 bg-white px-2.5 py-1 font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-                    >
-                      Següent →
-                    </button>
-                  </div>
+            {/* Pagination bar (bottom) */}
+            {products.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 px-3 py-2.5 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+                <div className="flex items-center gap-2">
+                  <span>Per pàgina:</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => void handlePageSizeChange(Number(e.target.value))}
+                    disabled={loading}
+                    className="rounded-md border border-zinc-300 bg-zinc-50 px-2 py-1 text-xs text-zinc-800 outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                  >
+                    <option value={10}>10</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                    <option value={100}>100</option>
+                  </select>
+                  <span>
+                    {(currentPage - 1) * pageSize + 1}–
+                    {Math.min(currentPage * pageSize, products.length)} de{" "}
+                    <strong>{products.length}</strong> productes
+                  </span>
                 </div>
-              )}
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1 || loading}
+                    onClick={() => void handlePageChange(currentPage - 1)}
+                    className="rounded-md border border-zinc-300 bg-white px-2.5 py-1 font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                  >
+                    ← Anterior
+                  </button>
+                  <span className="px-2">
+                    Pàg. <strong>{currentPage}</strong> / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages || loading}
+                    onClick={() => void handlePageChange(currentPage + 1)}
+                    className="rounded-md border border-zinc-300 bg-white px-2.5 py-1 font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                  >
+                    Següent →
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

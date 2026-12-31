@@ -190,8 +190,26 @@ export default function ProductDetailModal({
         </div>
 
         {item.note && (
-          <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
-            {item.note}
+          <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+            <strong>MediaMarkt:</strong> {item.note}
+          </div>
+        )}
+
+        {item.pccomponentesNote && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+            <span>
+              <strong>PcComponentes:</strong> {item.pccomponentesNote}
+            </span>
+            {item.pccomponentesUrl && (
+              <a
+                href={item.pccomponentesUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold underline hover:opacity-80 whitespace-nowrap"
+              >
+                Obrir a PcComponentes ↗
+              </a>
+            )}
           </div>
         )}
 
