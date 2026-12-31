@@ -15,6 +15,66 @@ function buildMediaMarktSearchUrl(product: PrestaShopProduct): string {
   return `https://www.mediamarkt.es/es/search.html?query=${encodeURIComponent(query)}`;
 }
 
+function buildPcComponentesSearchUrl(product: PrestaShopProduct): string {
+  const query = product.ean13 || product.name;
+  return `https://www.pccomponentes.com/search/?query=${encodeURIComponent(query)}`;
+}
+
+async function lookupPcComponentes(
+  page: Page,
+  product: PrestaShopProduct
+): Promise<{
+  price: number | null;
+  url: string;
+  name?: string;
+  note?: string;
+}> {
+  const url = buildPcComponentesSearchUrl(product);
+  try {
+    const res = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 12000 });
+    await page.waitForTimeout(1500);
+
+    const extracted = await page.evaluate(() => {
+      const title = document.title || "";
+      const txt = document.body?.innerText || "";
+      if (
+        /un momento|just a moment|verificación de seguridad|cloudflare/i.test(title) ||
+        /verificación de seguridad en curso/i.test(txt)
+      ) {
+        return { blocked: true, price: null, noRes: false };
+      }
+      if (/0 resultados|no hemos encontrado/i.test(txt)) {
+        return { blocked: false, price: null, noRes: true };
+      }
+      const priceText = Array.from(document.querySelectorAll("span, div"))
+        .map((el) => (el.textContent || "").replace(/\u00A0/g, " ").trim())
+        .find((t) => /^\d{1,6}(?:\.\d{3})*(?:,\d{1,2}|,-)?\s*€$/.test(t));
+      return { blocked: false, price: priceText || null, noRes: false };
+    });
+
+    if (res?.status() === 403 || extracted.blocked) {
+      return { price: null, url, note: "Cloudflare antibot actiu a PcComponentes" };
+    }
+    if (extracted.noRes) {
+      return { price: null, url, note: "No trobat a PcComponentes" };
+    }
+    const parsed = parseEurPrice(extracted.price);
+    if (parsed !== null) {
+      return { price: parsed, url, name: product.name };
+    }
+    return { price: null, url, note: "No s'ha trobat cap preu a PcComponentes" };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    return {
+      price: null,
+      url,
+      note: msg.includes("Timeout")
+        ? "Temps d'espera esgotat a PcComponentes"
+        : "Error en consultar PcComponentes",
+    };
+  }
+}
+
 function parseEurPrice(raw: string | null | undefined): number | null {
   if (!raw) return null;
   const cleaned = raw.replace(/[€\s\u00A0.–,-]+$/g, "").replace(/[€\s\u00A0]/g, "");
@@ -76,10 +136,17 @@ async function lookupWithPlaywright(
   });
 
   try {
-    await page.goto(searchUrl, { waitUntil: "domcontentloaded", timeout: 15000 });
-    await page.waitForSelector('[data-test*="cofr-price"], a[href*="/product/"]', {
-      timeout: 3500,
-    }).catch(() => {});
+    await page.goto(searchUrl, { waitUntil: "domcontentloaded", timeout: 12000 });
+    await page
+      .waitForFunction(
+        () =>
+          document.querySelector('[data-test*="cofr-price"]') !== null ||
+          /No hemos encontrado ningún resultado/i.test(document.body?.innerText || "") ||
+          /captcha|verify you are human|access denied/i.test(document.body?.innerText || ""),
+        { timeout: 5000 }
+      )
+      .catch(() => {});
+    await page.waitForTimeout(250);
 
     const extracted = await page.evaluate(() => {
       const text = document.body?.innerText || "";
@@ -96,8 +163,8 @@ async function lookupWithPlaywright(
       const linkEl = document.querySelector('a[href*="/product/"]') as HTMLAnchorElement | null;
       if (priceEl) {
         const rawText = (priceEl.textContent || "").replace(/\u00A0/g, " ");
-        // Match all EUR prices inside the block; the last one is the actual selling price (ignores strike-through price)
-        const matches = rawText.match(/\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?\s*€/g);
+        // Match all EUR prices inside the block (including 4+ digits without thousands dot and ",-" decimals)
+        const matches = rawText.match(/\d{1,6}(?:\.\d{3})*(?:,\d{1,2}|,-)?\s*€/g);
         if (matches && matches.length > 0) {
           const lastPrice = matches[matches.length - 1];
           const titleEl = Array.from(document.querySelectorAll('a[href*="/product/"]')).find(
@@ -212,23 +279,41 @@ export async function POST(request: NextRequest) {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       locale: "es-ES",
     });
-    const page = await context.newPage();
 
-    // Block heavy resources to speed up lookups
-    await page.route("**/*", (route) => {
-      const type = route.request().resourceType();
-      if (type === "image" || type === "font" || type === "media") {
-        void route.abort();
-      } else {
-        void route.continue();
+    // Run up to 3 tabs in parallel so batches finish ~3x faster
+    const CONCURRENCY = Math.min(3, batch.length);
+    const items: ComparisonItem[] = new Array(batch.length);
+    let nextIndex = 0;
+
+    const worker = async () => {
+      const page = await context.newPage();
+      await page.route("**/*", (route) => {
+        const type = route.request().resourceType();
+        if (type === "image" || type === "font" || type === "media") {
+          void route.abort();
+        } else {
+          void route.continue();
+        }
+      });
+
+      while (true) {
+        const current = nextIndex++;
+        if (current >= batch.length) break;
+        const product = batch[current];
+        const mm = await lookupWithPlaywright(page, product);
+        const pcc = await lookupPcComponentes(page, product);
+        items[current] = {
+          ...mm,
+          pccomponentesPrice: pcc.price,
+          pccomponentesUrl: pcc.url,
+          pccomponentesName: pcc.name,
+          pccomponentesNote: pcc.note,
+        };
       }
-    });
+      await page.close();
+    };
 
-    const items: ComparisonItem[] = [];
-    for (const product of batch) {
-      items.push(await lookupWithPlaywright(page, product));
-    }
-
+    await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
     await context.close();
 
     const comparedItems = items.filter((i) => i.mediamarktPrice !== null);

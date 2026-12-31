@@ -149,8 +149,8 @@ export default function ProductDetailModal({
           </div>
         </div>
 
-        {/* MediaMarkt Comparison */}
-        <div className="mb-4 grid grid-cols-3 gap-2 text-xs">
+        {/* Competitor Comparison */}
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
           <div className="rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800">
             <div className="text-[10px] uppercase text-zinc-500">PrestaShop</div>
             <div className="text-base font-bold text-[#0095D9] dark:text-sky-400">
@@ -162,11 +162,19 @@ export default function ProductDetailModal({
             <div className="text-base font-bold text-[#B31C63] dark:text-pink-400">
               {item.mediamarktPrice !== null
                 ? formatEur(item.mediamarktPrice)
-                : "—"}
+                : "No trobat"}
             </div>
           </div>
           <div className="rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800">
-            <div className="text-[10px] uppercase text-zinc-500">Diferència</div>
+            <div className="text-[10px] uppercase text-zinc-500">PcComponentes</div>
+            <div className="text-base font-bold text-[#D99B26] dark:text-amber-400">
+              {item.pccomponentesPrice !== null && item.pccomponentesPrice !== undefined
+                ? formatEur(item.pccomponentesPrice)
+                : "No trobat"}
+            </div>
+          </div>
+          <div className="rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800">
+            <div className="text-[10px] uppercase text-zinc-500">Dif. MM</div>
             <div className="text-base font-bold text-zinc-900 dark:text-zinc-100">
               {item.differenceEur !== null && item.differencePct !== null
                 ? `${item.differenceEur > 0 ? "+" : ""}${formatEur(item.differenceEur)}`

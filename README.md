@@ -30,7 +30,15 @@ SELECT
     i.id_image IS NOT NULL,
     CONCAT(
       'https://botiga.zblleida.com/img/p/',
-      REGEXP_REPLACE(CAST(i.id_image AS CHAR), '(.)', '$1/'),
+      CONCAT_WS('/',
+        NULLIF(SUBSTRING(i.id_image, 1, 1), ''),
+        NULLIF(SUBSTRING(i.id_image, 2, 1), ''),
+        NULLIF(SUBSTRING(i.id_image, 3, 1), ''),
+        NULLIF(SUBSTRING(i.id_image, 4, 1), ''),
+        NULLIF(SUBSTRING(i.id_image, 5, 1), ''),
+        NULLIF(SUBSTRING(i.id_image, 6, 1), '')
+      ),
+      '/',
       i.id_image,
       '-small_default.jpg'
     ),

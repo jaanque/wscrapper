@@ -47,8 +47,9 @@ export default function ComparatorDashboard() {
   const [result, setResult] = useState<ComparisonResponse | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | PriceStatus>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
+  const [pageSize, setPageSize] = useState(10);
   const [selectedItem, setSelectedItem] = useState<ComparisonItem | null>(null);
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
 
@@ -221,11 +222,23 @@ export default function ComparatorDashboard() {
     );
   };
 
-  const hasSearch = searchQuery.trim().length > 0;
+  const categories = Array.from(
+    new Set(
+      products
+        .map((p) => p.category?.trim())
+        .filter((c): c is string => Boolean(c))
+    )
+  ).sort((a, b) => a.localeCompare(b, "ca"));
+
+  const hasSearch = searchQuery.trim().length > 0 || categoryFilter !== "all";
 
   const globalMatches: ComparisonItem[] = hasSearch
     ? products
-        .filter((p) => matchesQuery(p, searchQuery))
+        .filter(
+          (p) =>
+            (categoryFilter === "all" || p.category === categoryFilter) &&
+            matchesQuery(p, searchQuery)
+        )
         .slice(0, 200)
         .map((p) => {
           const existing = result?.items.find((i) => i.product.id === p.id);
@@ -394,48 +407,6 @@ export default function ComparatorDashboard() {
       {/* Results */}
       {!loading && result && (
         <div className="space-y-4">
-          {/* KPI Strip (no cards) */}
-          <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 border-b border-zinc-200 pb-4 dark:border-zinc-800">
-            <div>
-              <span className="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                Trobats
-              </span>
-              <p className="text-xl font-bold text-[#0095D9] dark:text-sky-400">
-                {result.summary.compared}{" "}
-                <span className="text-xs font-normal text-zinc-500">
-                  / {result.summary.total}
-                </span>
-              </p>
-            </div>
-
-            <div>
-              <span className="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                Sense coincidència
-              </span>
-              <p className="text-xl font-bold text-amber-600 dark:text-amber-400">
-                {result.summary.notFound}
-              </p>
-            </div>
-
-            <div>
-              <span className="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                Més barats que MM
-              </span>
-              <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
-                {result.summary.cheaper}
-              </p>
-            </div>
-
-            <div>
-              <span className="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                Més cars que MM
-              </span>
-              <p className="text-xl font-bold text-rose-600 dark:text-rose-400">
-                {result.summary.moreExpensive}
-              </p>
-            </div>
-          </div>
-
           {/* Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -456,9 +427,44 @@ export default function ComparatorDashboard() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && hasSearch && globalMatches.length > 0 && !loading) {
+                    void runComparison(
+                      globalMatches.map((m) => m.product),
+                      `Cerca: ${searchQuery.trim()}`
+                    );
+                  }
+                }}
                 placeholder="Cercar per nom, preu, ref, EAN, categoria..."
                 className="min-w-[200px] flex-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#0095D9] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
+              {hasSearch && globalMatches.length > 0 && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() =>
+                    void runComparison(
+                      globalMatches.map((m) => m.product),
+                      `Cerca: ${searchQuery.trim()}`
+                    )
+                  }
+                  className="rounded-lg bg-[#0095D9] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-sky-600 disabled:opacity-60 whitespace-nowrap"
+                >
+                  {loading ? "Cercant..." : `Comparar (${globalMatches.length})`}
+                </button>
+              )}
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="max-w-[200px] rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-800 outline-none focus:border-[#0095D9] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+              >
+                <option value="all">Totes les categories</option>
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
               <select
                 value={statusFilter}
                 onChange={(e) =>
@@ -481,13 +487,14 @@ export default function ComparatorDashboard() {
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-zinc-200 text-[11px] uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                    <th className="px-3 py-2">Producte</th>
-                    <th className="px-3 py-2">Ref / EAN</th>
-                    <th className="px-3 py-2 text-right">PrestaShop</th>
-                    <th className="px-3 py-2 text-right">MediaMarkt</th>
-                    <th className="px-3 py-2 text-right">Dif.</th>
-                    <th className="px-3 py-2">Estat</th>
-                    <th className="px-3 py-2">Font</th>
+                    <th className="px-4 py-2">Producte</th>
+                    <th className="px-4 py-2">Ref / EAN</th>
+                    <th className="px-4 py-2 text-right">PrestaShop</th>
+                    <th className="px-4 py-2 text-right">MediaMarkt</th>
+                    <th className="px-4 py-2 text-right">PcComponentes</th>
+                    <th className="px-4 py-2 text-right">Dif. MM</th>
+                    <th className="px-4 py-2">Estat</th>
+                    <th className="px-4 py-2">Font</th>
                   </tr>
                 </thead>
                   <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -547,6 +554,18 @@ export default function ComparatorDashboard() {
                             </span>
                           )}
                         </td>
+                        <td
+                          className="px-4 py-3.5 text-right font-semibold tabular-nums text-zinc-700 dark:text-zinc-300 whitespace-nowrap"
+                          title={item.pccomponentesNote}
+                        >
+                          {item.pccomponentesPrice !== null && item.pccomponentesPrice !== undefined ? (
+                            formatEur(item.pccomponentesPrice)
+                          ) : (
+                            <span className="text-[11px] font-normal text-zinc-400 dark:text-zinc-500">
+                              No trobat
+                            </span>
+                          )}
+                        </td>
                         <td className="px-4 py-3.5 text-right tabular-nums whitespace-nowrap">
                           {item.differenceEur !== null &&
                           item.differencePct !== null ? (
@@ -582,7 +601,7 @@ export default function ComparatorDashboard() {
                     {filteredItems.length === 0 && (
                       <tr>
                         <td
-                          colSpan={7}
+                          colSpan={8}
                           className="px-3 py-6 text-center text-xs text-zinc-500 dark:text-zinc-400"
                         >
                           Sense resultats.
@@ -604,10 +623,10 @@ export default function ComparatorDashboard() {
                       disabled={loading}
                       className="rounded-md border border-zinc-300 bg-zinc-50 px-2 py-1 text-xs text-zinc-800 outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                     >
+                      <option value={10}>10</option>
                       <option value={25}>25</option>
                       <option value={50}>50</option>
                       <option value={100}>100</option>
-                      <option value={200}>200</option>
                     </select>
                     <span>
                       {(currentPage - 1) * pageSize + 1}–

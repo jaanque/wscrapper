@@ -20,6 +20,10 @@ export interface ComparisonItem {
   mediamarktPrice: number | null;
   mediamarktUrl: string;
   mediamarktInStock?: boolean;
+  pccomponentesPrice?: number | null;
+  pccomponentesUrl?: string;
+  pccomponentesName?: string;
+  pccomponentesNote?: string;
   differenceEur: number | null; // prestashop - mediamarkt (positive = we are more expensive)
   differencePct: number | null;
   status: PriceStatus;

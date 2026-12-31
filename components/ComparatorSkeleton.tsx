@@ -41,29 +41,6 @@ export default function ComparatorSkeleton({ rows = 10 }: ComparatorSkeletonProp
       aria-busy="true"
       aria-label="Carregant"
     >
-      {/* KPI Strip Skeleton */}
-      <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 border-b border-zinc-200 pb-4 dark:border-zinc-800">
-        {["w-16", "w-24", "w-24", "w-24"].map((labelW, idx) => (
-          <div key={idx} className="sk-kpi space-y-1.5">
-            <div className={`h-2.5 ${labelW} rounded bg-zinc-200 dark:bg-zinc-800`} />
-            <div className="h-6 w-12 rounded bg-zinc-200 dark:bg-zinc-800" />
-          </div>
-        ))}
-      </div>
-
-      {/* Toolbar Skeleton */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="h-3.5 w-24 rounded bg-zinc-200 dark:bg-zinc-800" />
-        <div className="h-7 w-28 rounded-lg bg-zinc-200 dark:bg-zinc-800" />
-      </div>
-
-      {/* Search & Filter Bar Skeleton */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 pb-3 dark:border-zinc-800">
-        <div className="h-8 min-w-[200px] flex-1 rounded-lg bg-zinc-200 dark:bg-zinc-800" />
-        <div className="h-8 w-36 rounded-lg bg-zinc-200 dark:bg-zinc-800" />
-        <div className="h-3.5 w-28 rounded bg-zinc-200 dark:bg-zinc-800" />
-      </div>
-
       {/* Table Skeleton */}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
@@ -73,7 +50,8 @@ export default function ComparatorSkeleton({ rows = 10 }: ComparatorSkeletonProp
               <th className="px-4 py-2">Ref / EAN</th>
               <th className="px-4 py-2 text-right">PrestaShop</th>
               <th className="px-4 py-2 text-right">MediaMarkt</th>
-              <th className="px-4 py-2 text-right">Dif.</th>
+              <th className="px-4 py-2 text-right">PcComponentes</th>
+              <th className="px-4 py-2 text-right">Dif. MM</th>
               <th className="px-4 py-2">Estat</th>
               <th className="px-4 py-2">Font</th>
             </tr>

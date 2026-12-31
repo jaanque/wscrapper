@@ -147,13 +147,25 @@ function mapRecordToProduct(
     normalized.category ?? normalized.categoria ?? normalized.defaultcategory ?? ""
   ).trim();
 
-  const image = String(
+  const rawImage = String(
     normalized.imatge ??
       normalized.imagen ??
       normalized.image ??
       normalized.img ??
       ""
   ).trim();
+
+  // Repair PrestaShop SQL URLs where REGEXP_REPLACE emitted literal "$1/" segments
+  let image = rawImage;
+  if (image.includes("$1")) {
+    const m = image.match(/\/(\d+)-([a-z_]+\.jpg)$/i);
+    if (m) {
+      const idImg = m[1];
+      const suffix = m[2];
+      const path = idImg.split("").join("/");
+      image = `https://botiga.zblleida.com/img/p/${path}/${idImg}-${suffix}`;
+    }
+  }
 
   return {
     id,
