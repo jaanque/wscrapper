@@ -1,12 +1,8 @@
-# Comparador PrestaShop vs MediaMarkt
+# Zona Blava Informàtica — Comparador de preus
 
-Eina interna per comparar preus d'un catàleg de PrestaShop (exportació CSV/JSON) contra MediaMarkt en directe mitjançant Playwright.
+Compara preus del catàleg PrestaShop (CSV/JSON) contra MediaMarkt i PcComponentes en local amb Playwright.
 
-## Requisits
-- Node.js 20+
-- npm
-
-## Instal·lació i posada en marxa
+## Arrencada
 
 ```bash
 npm install
@@ -14,14 +10,13 @@ npx playwright install chromium
 npm run dev
 ```
 
-Obre [http://localhost:3000](http://localhost:3000) al navegador.
+Obre `http://localhost:3000`.
 
-## Com exportar el CSV de PrestaShop (amb EAN13 i MPN)
+> Execució estrictament local (Playwright + Chromium no són compatibles amb Vercel serverless).
 
-El botó *Exportar* del llistat de productes de PrestaShop no inclou `EAN13` ni `MPN`. Per obtenir-lo:
+## Exportació CSV des de PrestaShop
 
-1. Ves a **Paràmetres avançats → Base de dades → Gestor SQL**.
-2. Crea una consulta nova i enganxa:
+**Paràmetres avançats → Base de dades → Gestor SQL** (`zo2jw_`):
 
 ```sql
 SELECT
@@ -65,10 +60,9 @@ WHERE p.active = 1
 ORDER BY p.id_product ASC;
 ```
 
-3. Desa i prem **Exportar**.
-4. **Important:** no obris ni desis el `.csv` amb Excel abans de pujar-lo (Excel converteix l'EAN13 a notació científica i perd els últims dígits).
+No desis el `.csv` amb Excel abans de pujar-lo (trunca l'`EAN13` en notació científica).
 
-## Ús
-- Arrossega o selecciona el `.csv` a la zona superior.
-- Fes servir el cercador per filtrar a tot el catàleg per nom, preu, referència, EAN13, ID o categoria.
-- Fes clic a qualsevol producte per obrir el popup amb els detalls del CSV, la comparativa amb MediaMarkt i l'historial de preu.
+## Notes
+- El cercador filtra sobre tot el CSV; prem `Enter` o **Comparar (X)** per consultar MediaMarkt i PcComponentes.
+- PcComponentes pot retornar `403` (Cloudflare) després de diverses peticions seguides; es mostra com `No trobat`.
+- Clic a qualsevol fila per veure els detalls i l'historial de preu (`localStorage`).
